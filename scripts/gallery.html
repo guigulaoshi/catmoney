@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__BANK__</title>
+<style>
+:root{--bg:#f6f3ea;--card:#fff;--ink:#22302a;--sub:#6b7a70;--line:#e2ddcf;--accent:#2f5d3a;--ok:#1f7a3e;--err:#b93838}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1f1c;--card:#252a26;--ink:#e8eee9;--sub:#9aa89e;--line:#363d38;--accent:#8fc19c;--ok:#7fd69a;--err:#f08888}}
+:root[data-tone=dark]{--bg:#1b1f1c;--card:#252a26;--ink:#e8eee9;--sub:#9aa89e;--line:#363d38;--accent:#8fc19c;--ok:#7fd69a;--err:#f08888}
+:root[data-tone=light]{--bg:#f6f3ea;--card:#fff;--ink:#22302a;--sub:#6b7a70;--line:#e2ddcf;--accent:#2f5d3a;--ok:#1f7a3e;--err:#b93838}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+h1{font-size:16px;margin:0;font-weight:600;white-space:nowrap}
+.meta{color:var(--sub);font-size:12px;white-space:nowrap}
+.sets{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:nowrap}
+.sets button{all:unset;cursor:pointer;padding:5px 12px;white-space:nowrap;font-size:13px;color:var(--sub);border-right:1px solid var(--line)}
+.sets button:last-child{border-right:none}
+.sets button.on{background:var(--ink);color:var(--bg);font-weight:500}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}
+.seg button{all:unset;cursor:pointer;padding:5px 14px;white-space:nowrap;font-size:13px;color:var(--sub)}
+.seg button.on{background:var(--accent);color:var(--bg)}
+main{padding:18px;max-width:1200px;margin:0 auto}
+.notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:18px}
+.notes .card{margin-bottom:0}
+.card-head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px}
+.card h2{font-size:15px;margin:0;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.badge{font-size:12px;color:var(--sub);font-weight:400;white-space:nowrap}
+.actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;white-space:nowrap;font-family:inherit;line-height:1.3}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:500}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.pbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin:0 0 14px}
+.pbar .tip{margin:0}
+.pstatus{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.msg{font-size:12px;white-space:nowrap}
+.msg.ok{color:var(--ok)}
+.msg.err{color:var(--err)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+figure{margin:0}
+figure img{width:100%;display:block;border-radius:0;box-shadow:0 1px 4px rgba(0,0,0,.22);cursor:zoom-in;background:#fff}
+figcaption{font-size:12px;color:var(--sub);text-align:center;margin-top:4px;white-space:nowrap}
+.tip{color:var(--sub);font-size:12px;margin:0 0 14px}
+@media (max-width:760px){.pair{grid-template-columns:1fr}.seg{margin-left:0}.actions{margin-left:0}main{padding:12px}}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;z-index:9;cursor:zoom-out;padding:20px}
+#zoom img{max-width:100%;max-height:100%;border-radius:0;background:#fff}
+</style></head><body>
+<header>
+  <h1 id="title" translate="no">__BANK__</h1>
+  <div class="sets" id="sets" style="display:none"></div>
+  <span class="meta" id="meta"></span>
+  <div class="seg"><button data-v="notes" class="on"></button><button data-v="sheets"></button></div>
+</header>
+<main id="main"></main>
+<div id="zoom"><img alt=""></div>
+<script>
+const RAW = __DATA__;
+const SETS = Array.isArray(RAW.sets) ? RAW.sets : [{ ...RAW, id: 'default', name: document.title, unit: '$', layout: '2x5', perSheet: 10, prefix: '' }];
+const T = {
+  zh: {notes:"单张钞票", sheets:"打印出来", front:"正面", back:"背面", made:"生成于", count:"这次印", none:"这次不印",
+       tipN:"每个面额一张：左边正面，右边背面。点图放大。",
+       tipS:(lay, per)=>`每张 Letter 纸 ${lay.replace('x','×')} 共 ${per} 张，长边翻转双面、100% 原尺寸打印。点图放大。`,
+       sheet:n=>`第 ${n} 张纸`, total:n=>`共 ${n} 张纸`, sum:v=>`共 ${v}`,
+       printOne:"打印这一版", calibrate:"打对位校准纸", printing:"正在发送…",
+       sent:"已发送打印", failed:"打印失败", noPrinter:"未检测到打印机", openPdf:"打开 PDF"},
+  en: {notes:"Single notes", sheets:"Printed sheets", front:"Front", back:"Back", made:"Made", count:"Printing", none:"Not printing",
+       tipN:"One note per denomination: front on the left, back on the right. Click to zoom.",
+       tipS:(lay, per)=>`Letter paper, ${lay.replace('x','×')} = ${per} notes per sheet, duplex long-edge at 100% scale. Click to zoom.`,
+       sheet:n=>`Sheet ${n}`, total:n=>`${n} sheet${n>1?"s":""}`, sum:v=>`Total ${v}`,
+       printOne:"Print this sheet", calibrate:"Print alignment sheet", printing:"Sending…",
+       sent:"Sent to printer", failed:"Print failed", noPrinter:"No printer found", openPdf:"Open PDF"},
+};
+const q = new URLSearchParams(location.search);
+let lang = q.get("lang") || localStorage.getItem("pm-lang") || "zh";
+if (!T[lang]) lang = "zh";
+let view = q.get("view") === "sheets" ? "sheets" : "notes";
+let activeId = q.get("set") || localStorage.getItem("pm-set") || RAW.active || SETS[0].id;
+if (!SETS.some(s => s.id === activeId)) activeId = RAW.active || SETS[0].id;
+const cur = () => SETS.find(s => s.id === activeId) || SETS[0];
+const t = k => T[lang][k];
+const fmtVal = (v, unit) => (["$","€","¥","£"].includes(unit) ? `${unit}${v}` : `${v} ${unit}`);
+const fig = (src, cap, ver) => `<figure><img src="${src}?v=${encodeURIComponent(ver)}" alt=""><figcaption>${cap}</figcaption></figure>`;
+const rawMatch = /^\/raw\/([^/]+)\/(.+?)\/[^/]*$/.exec(location.pathname);
+const catboxCtx = rawMatch ? { id: decodeURIComponent(rawMatch[1]), dir: decodeURIComponent(rawMatch[2]) } : null;
+let printer = null;
+const jobState = {};
+
+async function loadPrinter(){
+  if (!catboxCtx) return;
+  try {
+    const r = await fetch('/api/print', { cache: 'no-store' });
+    if (r.ok) { printer = await r.json(); if (view === 'sheets') render(); }
+  } catch {}
+}
+
+async function doPrint(key, relPdf){
+  if (!catboxCtx) { window.open(relPdf, '_blank'); return; }
+  jobState[key] = { busy: true };
+  render();
+  try {
+    const r = await fetch('/api/print', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Catbox': '1' },
+      body: JSON.stringify({
+        id: catboxCtx.id,
+        path: `${catboxCtx.dir}/${relPdf}`,
+        media: 'Letter',
+        sides: 'two-sided-long-edge',
+        quality: 'High',
+        scaling: 'none',
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || t('failed'));
+    jobState[key] = { ok: true, job: j.job || '' };
+  } catch (e) {
+    jobState[key] = { err: e.message || t('failed') };
+  }
+  render();
+}
+
+function sheetRows(D){
+  if (Array.isArray(D.sheetMeta) && D.sheetMeta.length) return D.sheetMeta;
+  const p = D.prefix || '';
+  return (D.sheets || []).map(n => ({ n, mix: '', total: 0, pdf: `${p}pdf/sheet_${n}.pdf` }));
+}
+
+function renderStatus(key){
+  const st = jobState[key];
+  if (!st || st.busy) return '';
+  if (st.ok) return `<span class="msg ok">✓ ${t('sent')}${st.job ? ` <span translate="no">${st.job}</span>` : ''}</span>`;
+  return `<span class="msg err">${st.err}</span>`;
+}
+
+function render(){
+  const D = cur();
+  const unit = D.unit || '$';
+  const p = D.prefix || '';
+  document.documentElement.lang = lang;
+  document.getElementById("title").textContent = D.name || D.bank || '';
+  const setsEl = document.getElementById("sets");
+  if (SETS.length > 1) {
+    setsEl.style.display = "flex";
+    setsEl.innerHTML = SETS.map(s => `<button data-set="${s.id}" class="${s.id===D.id?'on':''}" translate="no">${s.name || s.bank}</button>`).join("");
+  } else {
+    setsEl.style.display = "none";
+  }
+  document.querySelectorAll(".seg button").forEach(b=>{b.textContent=t(b.dataset.v);b.classList.toggle("on",b.dataset.v===view)});
+  document.getElementById("meta").textContent = `${t("made")} ${D.made} · ${t("total")(D.sheets.length)}`;
+  const m = document.getElementById("main");
+  if (view==="notes") {
+    m.innerHTML = `<p class="tip">${t("tipN")}</p><div class="notes">` + D.notes.map(d=>{
+      const n = D.counts[d];
+      return `<div class="card"><div class="card-head"><h2><span translate="no">${fmtVal(d, unit)}</span><span class="badge">${n?`${t("count")} ×${n}`:t("none")}</span></h2></div>
+        <div class="pair">${fig(`${p}img/note_${d}_front.png`, t("front"), D.made)}${fig(`${p}img/note_${d}_back.png`, t("back"), D.made)}</div></div>`;
+    }).join("") + `</div>`;
+  } else {
+    const canDirect = !catboxCtx || !printer || printer.available;
+    const pBadge = catboxCtx && printer ? (printer.available
+      ? `<span class="badge" translate="no">🖨 ${printer.printer}</span>`
+      : `<span class="badge">${t("noPrinter")}</span>`) : '';
+    const calKey = `${D.id}:cal`;
+    const calBtn = D.calibratePdf ? `<button class="btn" data-print="${calKey}" data-pdf="${D.calibratePdf}" ${jobState[calKey]?.busy || !canDirect ? 'disabled' : ''}>${jobState[calKey]?.busy ? t('printing') : t('calibrate')}</button>${renderStatus(calKey)}` : '';
+    m.innerHTML = `<div class="pbar"><p class="tip">${t("tipS")(D.layout || '2x5', D.perSheet || 10)}</p><div class="pstatus">${pBadge}${calBtn}</div></div>` +
+      sheetRows(D).map(s=>{
+        const key = `${D.id}:s${s.n}`;
+        const busy = !!jobState[key]?.busy;
+        const label = catboxCtx ? (busy ? t('printing') : t('printOne')) : t('openPdf');
+        const mix = s.mix ? `<span class="badge" translate="no">${s.mix}</span>` : '';
+        const sum = s.total ? `<span class="badge">${t('sum')(`<span translate="no">${fmtVal(s.total, unit)}</span>`)}</span>` : '';
+        return `<div class="card"><div class="card-head"><h2><span>${t("sheet")(s.n)}</span>${mix}${sum}</h2>
+          <div class="actions">${renderStatus(key)}<button class="btn primary" data-print="${key}" data-pdf="${s.pdf}" ${busy || !canDirect ? 'disabled' : ''}>${label}</button></div></div>
+          <div class="pair">${fig(`${p}img/sheet_${s.n}_front.png`, t("front"), D.made)}${fig(`${p}img/sheet_${s.n}_back.png`, t("back"), D.made)}</div></div>`;
+      }).join("");
+  }
+}
+document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{view=b.dataset.v;render()});
+const z = document.getElementById("zoom");
+document.addEventListener("click",e=>{
+  const sb = e.target.closest("button[data-set]");
+  if (sb) { activeId = sb.dataset.set; localStorage.setItem("pm-set", activeId); render(); return; }
+  const pb = e.target.closest("button[data-print]");
+  if (pb) { doPrint(pb.dataset.print, pb.dataset.pdf); return; }
+  if (e.target.tagName==="IMG"&&e.target.closest("main")){z.firstElementChild.src=e.target.src;z.style.display="flex"}
+});
+z.onclick=()=>z.style.display="none";
+addEventListener("message",e=>{const d=e.data||{};
+  if(d.catbox==="lang"&&T[d.lang]){lang=d.lang;localStorage.setItem("pm-lang",lang);render()}
+  if(d.catbox==="tone")document.documentElement.dataset.tone=d.tone;});
+const tone=q.get("tone"); if(tone) document.documentElement.dataset.tone=tone;
+render();
+loadPrinter();
+</script></body></html>
