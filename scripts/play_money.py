@@ -1023,23 +1023,23 @@ def gallery(out_dir, pdf, bank, bills, chunks, serial, art_dir=None, art_cache=N
     sets_list = []
     if set_id and os.path.isfile(sets_file):
         try:
-            with open(sets_file) as f:
+            with open(sets_file, encoding='utf-8') as f:
                 sets_list = json.load(f)
         except Exception:
             sets_list = []
     if set_id:
         sets_list = [s for s in sets_list if s.get("id") != set_id]
         sets_list.append(set_entry)
-        with open(sets_file, "w") as f:
+        with open(sets_file, "w", encoding='utf-8') as f:
             json.dump(sets_list, f, ensure_ascii=False, indent=2)
         payload = dict(sets=sets_list, active=set_id)
     else:
         payload = dict(sets=[set_entry], active=set_entry["id"])
 
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gallery.html")) as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gallery.html"), encoding='utf-8') as f:
         page = f.read()
     page = page.replace("__DATA__", json.dumps(payload, ensure_ascii=False)).replace("__BANK__", html.escape(set_name or bank))
-    with open(os.path.join(out_dir, "index.html"), "w") as f:
+    with open(os.path.join(out_dir, "index.html"), "w", encoding='utf-8') as f:
         f.write(page)
     print("gallery:", os.path.join(out_dir, "index.html"))
 
