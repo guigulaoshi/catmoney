@@ -8,7 +8,8 @@ import path from 'node:path';
 
 const script = path.join(import.meta.dirname, '..', 'scripts', 'play_money.py');
 // 照 SKILL.md：机器上有几个 Python 时挨个试，用装好了 reportlab 的那个；都没有、有 uv 的临时带上
-const candidates = [['python3'], ['/usr/bin/python3'], ['uv', 'run', '-q', '--no-project', '--with', 'reportlab', 'python']];
+// Windows 上装的 Python 叫 python 或 py（没有 python3）
+const candidates = [['python3'], ['/usr/bin/python3'], ['python'], ['py', '-3'], ['uv', 'run', '-q', '--no-project', '--with', 'reportlab', 'python']];
 const python = candidates.find(c => spawnSync(c[0], [...c.slice(1), '-c', 'import reportlab'], { stdio: 'ignore' }).status === 0);
 const run = (args, cwd) => spawnSync(python[0], [...python.slice(1), script, ...args], { cwd, encoding: 'utf8' });
 const pages = file => (readFileSync(file).toString('latin1').match(/\/Type \/Page\b/g) || []).length;

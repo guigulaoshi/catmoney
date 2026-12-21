@@ -14,7 +14,7 @@ allowed-tools:
 
 # 游戏钞（Play Money）
 
-脚本：本技能目录下的 `scripts/play_money.py`（下面的 `<技能目录>` 指这个 `SKILL.md` 所在的目录）。要 Python 3 和 `reportlab`；出预览图和预览网页还要 PyMuPDF（`pip install reportlab pymupdf`）。机器上有几个 Python 时（如 macOS 自带的 `/usr/bin/python3` 和 Homebrew 的），先用 `-c 'import reportlab, fitz'` 挨个试，用装好了的那个；都没有再装（系统不让装就建个虚拟环境）。
+脚本：本技能目录下的 `scripts/play_money.py`（下面的 `<技能目录>` 指这个 `SKILL.md` 所在的目录）。要 Python 3 和 `reportlab`；出预览图和预览网页还要 PyMuPDF（`pip install reportlab pymupdf`）。机器上有几个 Python 时（如 macOS 自带的 `/usr/bin/python3` 和 Homebrew 的），先用 `-c 'import reportlab, fitz'` 挨个试，用装好了的那个（Windows 上命令是 `python` 或 `py -3`，下面的 `python3` 照换）；都没有再装（系统不让装就建个虚拟环境）。
 
 ```bash
 python3 <技能目录>/scripts/play_money.py <out.pdf> \
