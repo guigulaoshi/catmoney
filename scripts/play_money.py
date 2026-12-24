@@ -946,7 +946,7 @@ def gallery(out_dir, pdf, bank, bills, chunks, serial, art_dir=None, art_cache=N
 
     if art_cache is None:
         art_cache = {}
-    if set_id and not re.fullmatch(r"[A-Za-z0-9._-]+", set_id):
+    if set_id and (set_id in (".", "..") or ".." in set_id or not re.fullmatch(r"[A-Za-z0-9._-]+", set_id)):
         raise ValueError(f"invalid set_id: {set_id!r}")
     back_side = "front" if same_both_sides else "back"
     prefix = f"sets/{set_id}/" if set_id else ""
