@@ -693,19 +693,20 @@ def grid():
 
 
 def cut_lines(c, sx, sy, tw, th):
-    """四周外边缘（含四个外角）的裁切短线均略微伸进底纸 3.5pt 形成小十字，中线交点亦加微小十字（均不碰花框）。"""
+    """极淡细裁切线：从纸边（留 8pt 可打印边距）一直延到钞票外边缘并略微伸进底纸 3.5pt 形成小十字，中线交点亦加微小十字（均不碰花框）。"""
+    pw, ph = letter
     c.saveState()
-    c.setStrokeColor(HexColor("#4E584A"))
-    c.setLineWidth(0.55)
-    gap, tick, inward = 2, 12, 3.5
+    c.setStrokeColor(HexColor("#B5BCB3"))
+    c.setLineWidth(0.35)
+    edge, inward = 8, 3.5
     for k in range(COLS + 1):
         vx = sx + k * BILL_W
-        c.line(vx, sy - gap - tick, vx, sy + inward)
-        c.line(vx, sy + th - inward, vx, sy + th + gap + tick)
+        c.line(vx, edge, vx, sy + inward)
+        c.line(vx, sy + th - inward, vx, ph - edge)
     for k in range(ROWS + 1):
         hy = sy + k * BILL_H
-        c.line(sx - gap - tick, hy, sx + inward, hy)
-        c.line(sx + tw - inward, hy, sx + tw + gap + tick, hy)
+        c.line(edge, hy, sx + inward, hy)
+        c.line(sx + tw - inward, hy, pw - edge, hy)
     # 中线与横切线交点的微小十字（切开中线后左右两条都保留横切对位点）
     for k in range(1, COLS):
         vx = sx + k * BILL_W
@@ -937,6 +938,7 @@ def gallery(out_dir, pdf, bank, bills, chunks, serial, art_dir=None, art_cache=N
     """预览网页 out_dir/index.html：支持单套或多套并存切换，每个面额单张正反面 + 每版打印图与独立双面 PDF。"""
     import html
     import json
+    import re
     import tempfile
     from datetime import datetime
 
@@ -944,6 +946,8 @@ def gallery(out_dir, pdf, bank, bills, chunks, serial, art_dir=None, art_cache=N
 
     if art_cache is None:
         art_cache = {}
+    if set_id and not re.fullmatch(r"[A-Za-z0-9._-]+", set_id):
+        raise ValueError(f"invalid set_id: {set_id!r}")
     back_side = "front" if same_both_sides else "back"
     prefix = f"sets/{set_id}/" if set_id else ""
     base = os.path.join(out_dir, "sets", set_id) if set_id else out_dir
