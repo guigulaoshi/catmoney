@@ -30,7 +30,7 @@
 
 ## 提前准备
 
-电脑上需要 Python 3 和 `reportlab`，如果要生成预览图再多装一个 `pymupdf`（`pip install reportlab pymupdf`）。另外需要一台支持双面打印的打印机和 Letter 纸（A4 纸稍微窄一点，两边会被裁掉一点）。
+电脑上需要 Python 3 和 `reportlab`，如果要生成预览图再多装一个 `pymupdf`（`pip install reportlab pymupdf`；系统不让直接装，就先 `python3 -m venv .venv`，再用 `.venv/bin/python -m pip install reportlab pymupdf` 装，之后的 `python3` 都换成 `.venv/bin/python`；Windows 上是 `.venv\Scripts\python`）。另外需要一台支持双面打印的打印机和 Letter 纸（A4 纸稍微窄一点，两边会被裁掉一点）。
 
 不经 Agent、自己在终端里跑：
 

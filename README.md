@@ -30,7 +30,7 @@ Fits 10 standard notes per Letter sheet, or 3 extra-large ones like the sheet ab
 
 ## Requirements
 
-Python 3 with `reportlab`, plus `pymupdf` if you want preview images (`pip install reportlab pymupdf`). You'll also need a duplex (two-sided) printer and US Letter paper (A4 is slightly narrower and will clip the sides).
+Python 3 with `reportlab`, plus `pymupdf` if you want preview images (`pip install reportlab pymupdf`; if your system blocks that, run `python3 -m venv .venv`, install with `.venv/bin/python -m pip install reportlab pymupdf`, and use `.venv/bin/python` instead of `python3` from then on; on Windows it is `.venv\Scripts\python`). You'll also need a duplex (two-sided) printer and US Letter paper (A4 is slightly narrower and will clip the sides).
 
 To run it yourself without an agent:
 

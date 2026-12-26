@@ -18,18 +18,42 @@ import io
 import math
 import os
 import random
-
-from reportlab.lib.colors import HexColor, Color
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.units import inch, mm
-from reportlab.lib.utils import ImageReader
-from reportlab.pdfgen import canvas
+import re
 import sys
 
 # Windows 控制台默认不是 UTF-8：输出统一用 UTF-8，打中文不报错
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def missing(module, what):
+    """缺 Python 包时说清缺什么、怎么装，不抛原始报错。"""
+    venv = ".venv\\Scripts\\python" if os.name == "nt" else ".venv/bin/python"
+    return (
+        f"这个 Python（{sys.executable}）里没有 {module}，{what}要用它。先装上：\n"
+        f'  "{sys.executable}" -m pip install reportlab pymupdf\n'
+        "系统不让直接装（externally-managed-environment）就建个虚拟环境，之后都用里面的 Python 跑：\n"
+        f'  "{sys.executable}" -m venv .venv\n'
+        f"  {venv} -m pip install reportlab pymupdf\n"
+        f"Missing Python package: {module}. Install it with the commands above, then run again."
+    )
+
+
+try:
+    from reportlab.lib.colors import HexColor, Color
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.units import inch, mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+except ModuleNotFoundError as e:
+    if (e.name or "").split(".")[0] not in ("reportlab", "PIL"):
+        raise
+    if {"-h", "--help"} & set(sys.argv[1:]):   # 还没装也看得到用法
+        print(__doc__)
+        print(missing(e.name, "出 PDF "))
+        sys.exit(0)
+    sys.exit(missing(e.name, "出 PDF "))
 
 COLS, ROWS = 2, 5
 BILL_H = 1.93 * inch            # 真钞 2.61" 的 74%
@@ -53,10 +77,8 @@ def set_layout(name):
 _CJK_FONT = None
 
 
-def bank_font(text):
-    """纯 ASCII 用美钞雕版风格的 Times-Bold；含中文等非 ASCII 字符时自动注册并使用 CJK 字体，避免渲染成方块。"""
-    if all(ord(ch) < 128 for ch in text):
-        return "Times-Bold"
+def cjk_font():
+    """第一次用到时注册一个中日韩字体。"""
     global _CJK_FONT
     if _CJK_FONT:
         return _CJK_FONT
@@ -84,6 +106,42 @@ def bank_font(text):
     pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
     _CJK_FONT = "STSong-Light"
     return _CJK_FONT
+
+
+def has_glyph(font, ch):
+    if font == "Times-Bold":
+        codec = "cp1252"
+    else:
+        from reportlab.pdfbase import pdfmetrics
+        glyphs = getattr(getattr(pdfmetrics.getFont(font), "face", None), "charToGlyph", None)
+        if glyphs is not None:
+            return bool(glyphs.get(ord(ch)))
+        codec = "gbk"
+    try:
+        ch.encode(codec)
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def char_fonts(text):
+    """每个字用哪个字体，都没有的是 None。纯西文（含带重音的）用美钞雕版风格的 Times-Bold；
+    有中文等别的文字时整句用中日韩字体，只有带重音的字母和西文符号仍用 Times-Bold（中日韩字体里它们常是空的）。"""
+    latin = [has_glyph("Times-Bold", ch) for ch in text]
+    if all(latin):
+        return ["Times-Bold"] * len(text)
+    cjk = cjk_font()
+    return ["Times-Bold" if ok and (ord(ch) > 127 or not has_glyph(cjk, ch)) else cjk if has_glyph(cjk, ch) else None
+            for ch, ok in zip(text, latin)]
+
+
+def clean_bank(name):
+    """银行名转大写、空白并成一个空格，去掉字体里没有的字（表情之类，印出来是空的）。返回（名字, 去掉的字）。"""
+    text = " ".join("".join(ch if ch.isprintable() or ch.isspace() else "" for ch in name.upper()).split())
+    fonts = char_fonts(text)
+    dropped = "".join(dict.fromkeys(ch for ch, f in zip(text, fonts) if f is None and not 0xFE00 <= ord(ch) <= 0xFE0F))
+    return " ".join("".join(ch for ch, f in zip(text, fonts) if f).split()), dropped
+
 
 GREEN = HexColor("#24402C")
 GREEN_MID = HexColor("#4E6B55")
@@ -206,22 +264,26 @@ def engraved(c, cx, cy, text, font, fs, ink, shadow="#8B9482", hi="#F5F0DC"):
     c.restoreState()
 
 
-def arc_text(c, cx, cy, r, text, font, fs, color, tracking=0.0):
-    """沿圆弧顶部（圆心在下方）居中排字。"""
+def arc_width(c, text, fonts, fs, tracking=0.0):
+    return sum(c.stringWidth(ch, f, fs) for ch, f in zip(text, fonts)) + tracking * fs * max(0, len(text) - 1)
+
+
+def arc_text(c, cx, cy, r, text, fonts, fs, color, tracking=0.0):
+    """沿圆弧顶部（圆心在下方）居中排字；fonts 是每个字的字体，tracking 是字距占字号的比例。"""
     c.saveState()
-    c.setFont(font, fs)
     c.setFillColor(color)
-    widths = [c.stringWidth(ch, font, fs) for ch in text]
-    total = sum(widths) + tracking * (len(text) - 1)
+    widths = [c.stringWidth(ch, f, fs) for ch, f in zip(text, fonts)]
+    total = arc_width(c, text, fonts, fs, tracking)
     a = math.pi / 2 + (total / r) / 2
-    for ch, w_ in zip(text, widths):
+    for ch, f, w_ in zip(text, fonts, widths):
         mid = a - (w_ / 2) / r
         c.saveState()
         c.translate(cx + r * math.cos(mid), cy + r * math.sin(mid))
         c.rotate(math.degrees(mid) - 90)
+        c.setFont(f, fs)
         c.drawCentredString(0, 0, ch)
         c.restoreState()
-        a -= (w_ + tracking) / r
+        a -= (w_ + tracking * fs) / r
     c.restoreState()
 
 
@@ -514,12 +576,12 @@ def draw_front(c, x, y, w, h, d, bank, serial):
     pts = [(mx + outer * math.sin(t), ccy + outer * math.cos(t)) for t in [(-half + 2 * half * i / 60) for i in range(61)]]
     pts += [(mx + inner * math.sin(t), ccy + inner * math.cos(t)) for t in [(half - 2 * half * i / 60) for i in range(61)]]
     poly(c, pts, fill=True)
-    bf = bank_font(bank)
+    bf = char_fonts(bank)
     fs = ih * 0.11
-    while c.stringWidth(bank, bf, fs) > 2 * half * R * 0.92:
+    while arc_width(c, bank, bf, fs, 0.05) > 2 * half * R * 0.92:
         fs *= 0.95
-    arc_text(c, mx + 0.5, ccy - fs * 0.33 - 0.5, R, bank, bf, fs, HexColor("#9FAE9C"), tracking=0.6)
-    arc_text(c, mx, ccy - fs * 0.33, R, bank, bf, fs, GREEN, tracking=0.6)
+    arc_text(c, mx + 0.5, ccy - fs * 0.33 - 0.5, R, bank, bf, fs, HexColor("#9FAE9C"), tracking=0.05)
+    arc_text(c, mx, ccy - fs * 0.33, R, bank, bf, fs, GREEN, tracking=0.05)
 
     # 底部面额飘带
     word = f"{st['word']} PLAY DOLLAR{'S' if d > 1 else ''}"
@@ -612,9 +674,9 @@ def draw_back(c, x, y, w, h, d, bank):
     engraved(c, mx, cy_, val, "Times-Bold", nfs, acc)
 
     # 顶部弧形行名、底部格言与面额
-    bf = bank_font(bank)
+    bf = char_fonts(bank)
     fs = ih * 0.115
-    while c.stringWidth(bank, bf, fs) > iw * 0.62:
+    while arc_width(c, bank, bf, fs) > iw * 0.62:
         fs *= 0.95
     arc_text(c, mx, my - ih * 1.15, ih * 1.52, bank, bf, fs, GREEN)
     c.setFillColor(GREEN_MID)
@@ -649,19 +711,35 @@ def draw_back(c, x, y, w, h, d, bank):
 
 
 # ================================================================= 排版
+MAX_SHEETS = 50                 # 一次最多几张纸：防手滑多打几个 0，出几个 GB 的 PDF
+
+
+def half_width(s):
+    """中文输入法打的全角标点当半角。"""
+    return s.translate(str.maketrans("：，；", ":,;"))
+
+
+def too_many():
+    raise SystemExit(f"张数太多：一次最多 {MAX_SHEETS} 张纸（{MAX_SHEETS * COLS * ROWS} 张钞票），分几次出")
+
+
 def parse_mix(s):
     out = []
-    for part in s.split(","):
+    for part in half_width(s).split(","):
         part = part.strip()
         if not part:
             continue
         dv, _, n = part.partition(":")
-        dv = int(dv.lstrip("$"))
+        try:
+            dv, count = int(dv.strip().lstrip("$")), int(n.strip() or 1)
+        except ValueError:
+            raise SystemExit(f"看不懂「{part}」：写成 面额:张数，逗号分隔，如 1:4,5:3，都用整数") from None
         if dv not in STYLE:
             raise SystemExit(f"不支持的面额 {dv}，可选：{sorted(STYLE)}")
-        count = int(n or 1)
         if count <= 0:
             raise SystemExit(f"面额 {dv} 的张数必须大于 0：{count}")
+        if len(out) + count > MAX_SHEETS * COLS * ROWS:
+            too_many()
         out += [dv] * count
     if not out:
         raise SystemExit("至少需要 1 张钞票")
@@ -674,7 +752,7 @@ def parse_mix(s):
 def parse_sheets(spec):
     """分号分隔的多版组合（每版 10 张，各版独立排序，不跨版打散）。"""
     chunks, total_pad = [], 0
-    for seg in spec.split(";"):
+    for seg in half_width(spec).split(";"):
         seg = seg.strip()
         if not seg:
             continue
@@ -683,6 +761,10 @@ def parse_sheets(spec):
         for i in range(0, len(bills), per):
             chunks.append(bills[i:i + per])
         total_pad += pad
+        if len(chunks) > MAX_SHEETS:
+            too_many()
+    if not chunks:
+        raise SystemExit("至少需要 1 张钞票")
     return chunks, total_pad
 
 
@@ -767,10 +849,12 @@ def prep_art(path, cache):
     if path in cache:
         return cache[path]
     from PIL import Image
-    im = Image.open(path).convert("RGB")
+    with Image.open(path) as raw_im:
+        im = raw_im.convert("RGB")
     w, h = im.size
     px = im.load()
-    corners = [px[4, 4], px[w - 5, 4], px[4, h - 5], px[w - 5, h - 5]]
+    ix, iy = min(4, max(0, w - 1)), min(4, max(0, h - 1))
+    corners = [px[ix, iy], px[w - 1 - ix, iy], px[ix, h - 1 - iy], px[w - 1 - ix, h - 1 - iy]]
     bg = tuple(sorted(c[i] for c in corners)[1] for i in range(3))
     x0, y0, x1, y1 = w, h, 0, 0
     for yy in range(0, h, 2):
@@ -841,6 +925,27 @@ def main():
     a = ap.parse_args()
 
     set_layout(a.layout)
+    # 参数和依赖先都查过再动笔，不留半截的文件
+    if a.preview or (a.gallery and not a.calibrate):
+        try:
+            import fitz  # noqa: F401  PyMuPDF
+        except ModuleNotFoundError:
+            sys.exit(missing("pymupdf", "出预览图"))
+    if a.set_id and (".." in a.set_id or not re.fullmatch(r"[A-Za-z0-9._-]+", a.set_id) or a.set_id == "."):
+        sys.exit(f"套系编号「{a.set_id}」不行：只能用英文字母、数字、点、短横和下划线")
+    bank, dropped = clean_bank(a.bank)
+    if dropped:
+        print(f"银行名里这些字印不出来，去掉了：{dropped}")
+    if a.bank.strip() and not bank:
+        sys.exit("银行名里没有能印的字，换个名字")
+    if not a.calibrate:
+        if a.sheets:
+            chunks, pad = parse_sheets(a.sheets)
+            bills = [d for ch in chunks for d in ch]
+        else:
+            bills, pad = parse_mix(a.mix)
+            per = COLS * ROWS
+            chunks = [bills[i:i + per] for i in range(0, len(bills), per)]
 
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     c = canvas.Canvas(a.out, pagesize=letter)
@@ -852,18 +957,12 @@ def main():
         calibrate(c, a.dx, a.dy)
         sheets = 1
     else:
-        if a.sheets:
-            chunks, pad = parse_sheets(a.sheets)
-            bills = [d for ch in chunks for d in ch]
-        else:
-            bills, pad = parse_mix(a.mix)
-            per = COLS * ROWS
-            chunks = [bills[i:i + per] for i in range(0, len(bills), per)]
-        bank = a.bank.upper()
         rnd = random.Random(a.serial or a.sheets or a.mix)
         sx, sy, tw, th = grid()
         sheets = len(chunks)
-        for chunk in chunks:
+        for at, chunk in enumerate(chunks, 1):
+            if sheets > 3:
+                print(f"正在画第 {at}/{sheets} 张纸", flush=True)
             serials = []
             for i, d in enumerate(chunk):
                 col, row = i % COLS, ROWS - 1 - i // COLS
@@ -933,12 +1032,27 @@ def fmt_val(d, unit):
     return f"{unit}{d}" if unit in ("$", "€", "¥", "£") else f"{d} {unit}"
 
 
+def load_sets(out_dir):
+    """读已有的套系清单；没有当空的，坏了就停下，不拿新的盖掉。"""
+    import json
+    file = os.path.join(out_dir, "sets.json")
+    if not os.path.isfile(file):
+        return []
+    try:
+        with open(file, encoding="utf-8") as f:
+            sets = json.load(f)
+        if isinstance(sets, list) and all(isinstance(s, dict) for s in sets):
+            return sets
+    except ValueError:
+        pass
+    raise SystemExit(f"{file} 的内容坏了，先修好再用；原文件没有动")
+
+
 def gallery(out_dir, pdf, bank, bills, chunks, serial, art_dir=None, art_cache=None, dx=0.0, dy=0.0,
             same_both_sides=False, unit="$", set_id=None, set_name=None, layout="2x5"):
     """预览网页 out_dir/index.html：支持单套或多套并存切换，每个面额单张正反面 + 每版打印图与独立双面 PDF。"""
     import html
     import json
-    import re
     import tempfile
     from datetime import datetime
 
@@ -948,6 +1062,7 @@ def gallery(out_dir, pdf, bank, bills, chunks, serial, art_dir=None, art_cache=N
         art_cache = {}
     if set_id and (set_id in (".", "..") or ".." in set_id or not re.fullmatch(r"[A-Za-z0-9._-]+", set_id)):
         raise ValueError(f"invalid set_id: {set_id!r}")
+    sets_list = load_sets(out_dir) if set_id else []
     back_side = "front" if same_both_sides else "back"
     prefix = f"sets/{set_id}/" if set_id else ""
     base = os.path.join(out_dir, "sets", set_id) if set_id else out_dir
@@ -1023,28 +1138,27 @@ def gallery(out_dir, pdf, bank, bills, chunks, serial, art_dir=None, art_cache=N
         made=made,
     )
 
-    sets_file = os.path.join(out_dir, "sets.json")
-    sets_list = []
-    if set_id and os.path.isfile(sets_file):
-        try:
-            with open(sets_file, encoding='utf-8') as f:
-                sets_list = json.load(f)
-        except Exception:
-            sets_list = []
     if set_id:
         sets_list = [s for s in sets_list if s.get("id") != set_id]
         sets_list.append(set_entry)
-        with open(sets_file, "w", encoding='utf-8') as f:
+        sets_file = os.path.join(out_dir, "sets.json")
+        sets_tmp = f"{sets_file}.{os.getpid()}.tmp"
+        with open(sets_tmp, "w", encoding='utf-8') as f:
             json.dump(sets_list, f, ensure_ascii=False, indent=2)
+        os.replace(sets_tmp, sets_file)
         payload = dict(sets=sets_list, active=set_id)
     else:
         payload = dict(sets=[set_entry], active=set_entry["id"])
 
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gallery.html"), encoding='utf-8') as f:
         page = f.read()
-    page = page.replace("__DATA__", json.dumps(payload, ensure_ascii=False)).replace("__BANK__", html.escape(set_name or bank))
-    with open(os.path.join(out_dir, "index.html"), "w", encoding='utf-8') as f:
+    safe_json = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    page = page.replace("__DATA__", safe_json).replace("__BANK__", html.escape(set_name or bank))
+    idx_file = os.path.join(out_dir, "index.html")
+    idx_tmp = f"{idx_file}.{os.getpid()}.tmp"
+    with open(idx_tmp, "w", encoding='utf-8') as f:
         f.write(page)
+    os.replace(idx_tmp, idx_file)
     print("gallery:", os.path.join(out_dir, "index.html"))
 
 

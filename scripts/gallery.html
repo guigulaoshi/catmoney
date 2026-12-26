@@ -26,6 +26,7 @@ main{padding:18px;max-width:1200px;margin:0 auto}
 .card-head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px}
 .card h2{font-size:15px;margin:0;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .badge{font-size:12px;color:var(--sub);font-weight:400;white-space:nowrap}
+.badge.mix{white-space:normal;overflow-wrap:anywhere}
 .actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .btn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;white-space:nowrap;font-family:inherit;line-height:1.3}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:500}
@@ -71,8 +72,9 @@ const T = {
        sent:"Sent to printer", failed:"Print failed", noPrinter:"No printer found", openPdf:"Open PDF"},
 };
 const q = new URLSearchParams(location.search);
-let lang = q.get("lang") || localStorage.getItem("pm-lang") || "zh";
-if (!T[lang]) lang = "zh";
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let lang = q.get("lang") || localStorage.getItem("catbox.lang") || ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en");
+if (!T[lang]) lang = "en";
 let view = q.get("view") === "sheets" ? "sheets" : "notes";
 let activeId = q.get("set") || localStorage.getItem("pm-set") || RAW.active || SETS[0].id;
 if (!SETS.some(s => s.id === activeId)) activeId = RAW.active || SETS[0].id;
@@ -128,8 +130,8 @@ function sheetRows(D){
 function renderStatus(key){
   const st = jobState[key];
   if (!st || st.busy) return '';
-  if (st.ok) return `<span class="msg ok">✓ ${t('sent')}${st.job ? ` <span translate="no">${st.job}</span>` : ''}</span>`;
-  return `<span class="msg err">${st.err}</span>`;
+  if (st.ok) return `<span class="msg ok">✓ ${t('sent')}${st.job ? ` <span translate="no">${esc(st.job)}</span>` : ''}</span>`;
+  return `<span class="msg err">${esc(st.err)}</span>`;
 }
 
 function render(){
@@ -141,7 +143,7 @@ function render(){
   const setsEl = document.getElementById("sets");
   if (SETS.length > 1) {
     setsEl.style.display = "flex";
-    setsEl.innerHTML = SETS.map(s => `<button data-set="${s.id}" class="${s.id===D.id?'on':''}" translate="no">${s.name || s.bank}</button>`).join("");
+    setsEl.innerHTML = SETS.map(s => `<button data-set="${esc(s.id)}" class="${s.id===D.id?'on':''}" translate="no">${esc(s.name || s.bank)}</button>`).join("");
   } else {
     setsEl.style.display = "none";
   }
@@ -151,25 +153,25 @@ function render(){
   if (view==="notes") {
     m.innerHTML = `<p class="tip">${t("tipN")}</p><div class="notes">` + D.notes.map(d=>{
       const n = D.counts[d];
-      return `<div class="card"><div class="card-head"><h2><span translate="no">${fmtVal(d, unit)}</span><span class="badge">${n?`${t("count")} ×${n}`:t("none")}</span></h2></div>
+      return `<div class="card"><div class="card-head"><h2><span translate="no">${esc(fmtVal(d, unit))}</span><span class="badge">${n?`${t("count")} ×${n}`:t("none")}</span></h2></div>
         <div class="pair">${fig(`${p}img/note_${d}_front.png`, t("front"), D.made)}${fig(`${p}img/note_${d}_back.png`, t("back"), D.made)}</div></div>`;
     }).join("") + `</div>`;
   } else {
     const canDirect = !catboxCtx || !printer || printer.available;
     const pBadge = catboxCtx && printer ? (printer.available
-      ? `<span class="badge" translate="no">🖨 ${printer.printer}</span>`
+      ? `<span class="badge" translate="no">🖨 ${esc(printer.printer)}</span>`
       : `<span class="badge">${t("noPrinter")}</span>`) : '';
     const calKey = `${D.id}:cal`;
-    const calBtn = D.calibratePdf ? `<button class="btn" data-print="${calKey}" data-pdf="${D.calibratePdf}" ${jobState[calKey]?.busy || !canDirect ? 'disabled' : ''}>${jobState[calKey]?.busy ? t('printing') : t('calibrate')}</button>${renderStatus(calKey)}` : '';
+    const calBtn = D.calibratePdf ? `<button class="btn" data-print="${esc(calKey)}" data-pdf="${esc(D.calibratePdf)}" ${jobState[calKey]?.busy || !canDirect ? 'disabled' : ''}>${jobState[calKey]?.busy ? t('printing') : t('calibrate')}</button>${renderStatus(calKey)}` : '';
     m.innerHTML = `<div class="pbar"><p class="tip">${t("tipS")(D.layout || '2x5', D.perSheet || 10)}</p><div class="pstatus">${pBadge}${calBtn}</div></div>` +
       sheetRows(D).map(s=>{
         const key = `${D.id}:s${s.n}`;
         const busy = !!jobState[key]?.busy;
         const label = catboxCtx ? (busy ? t('printing') : t('printOne')) : t('openPdf');
-        const mix = s.mix ? `<span class="badge" translate="no">${s.mix}</span>` : '';
-        const sum = s.total ? `<span class="badge">${t('sum')(`<span translate="no">${fmtVal(s.total, unit)}</span>`)}</span>` : '';
+        const mix = s.mix ? `<span class="badge mix" translate="no">${esc(s.mix)}</span>` : '';
+        const sum = s.total ? `<span class="badge">${t('sum')(`<span translate="no">${esc(fmtVal(s.total, unit))}</span>`)}</span>` : '';
         return `<div class="card"><div class="card-head"><h2><span>${t("sheet")(s.n)}</span>${mix}${sum}</h2>
-          <div class="actions">${renderStatus(key)}<button class="btn primary" data-print="${key}" data-pdf="${s.pdf}" ${busy || !canDirect ? 'disabled' : ''}>${label}</button></div></div>
+          <div class="actions">${renderStatus(key)}<button class="btn primary" data-print="${esc(key)}" data-pdf="${esc(s.pdf)}" ${busy || !canDirect ? 'disabled' : ''}>${label}</button></div></div>
           <div class="pair">${fig(`${p}img/sheet_${s.n}_front.png`, t("front"), D.made)}${fig(`${p}img/sheet_${s.n}_back.png`, t("back"), D.made)}</div></div>`;
       }).join("");
   }
@@ -185,7 +187,7 @@ document.addEventListener("click",e=>{
 });
 z.onclick=()=>z.style.display="none";
 addEventListener("message",e=>{const d=e.data||{};
-  if(d.catbox==="lang"&&T[d.lang]){lang=d.lang;localStorage.setItem("pm-lang",lang);render()}
+  if(d.catbox==="lang"&&T[d.lang]){lang=d.lang;localStorage.setItem("catbox.lang",lang);render()}
   if(d.catbox==="tone")document.documentElement.dataset.tone=d.tone;});
 const tone=q.get("tone"); if(tone) document.documentElement.dataset.tone=tone;
 render();
