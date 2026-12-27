@@ -849,8 +849,11 @@ def prep_art(path, cache):
     if path in cache:
         return cache[path]
     from PIL import Image
-    with Image.open(path) as raw_im:
-        im = raw_im.convert("RGB")
+    try:
+        with Image.open(path) as raw_im:
+            im = raw_im.convert("RGB")
+    except (OSError, ValueError):
+        sys.exit(f"底图打不开（不是图片或已损坏）：{path}")
     w, h = im.size
     px = im.load()
     ix, iy = min(4, max(0, w - 1)), min(4, max(0, h - 1))
@@ -933,6 +936,18 @@ def main():
             sys.exit(missing("pymupdf", "出预览图"))
     if a.set_id and (".." in a.set_id or not re.fullmatch(r"[A-Za-z0-9._-]+", a.set_id) or a.set_id == "."):
         sys.exit(f"套系编号「{a.set_id}」不行：只能用英文字母、数字、点、短横和下划线")
+    if os.path.isdir(a.out):
+        sys.exit(f"输出要写一个文件名，「{a.out}」是个文件夹（比如 {os.path.join(a.out, 'money.pdf')}）")
+    for folder in (a.preview, a.gallery):
+        if folder and os.path.exists(folder) and not os.path.isdir(folder):
+            sys.exit(f"「{folder}」是个文件，--preview / --gallery 要给文件夹")
+    if a.art_dir:
+        if not os.path.isdir(a.art_dir):
+            sys.exit(f"找不到底图文件夹：{a.art_dir}")
+        if not any(find_art(a.art_dir, side, d) for side in ("front", "back") for d in STYLE):
+            print(f"底图文件夹里没有 front_<面额> / back_<面额> 的图片，用内置图案：{a.art_dir}")
+    if not (abs(a.dx) <= 20 and abs(a.dy) <= 20):
+        sys.exit("--dx / --dy 单位是毫米，只用来校正打印机的正反偏差，范围 -20 到 20")
     bank, dropped = clean_bank(a.bank)
     if dropped:
         print(f"银行名里这些字印不出来，去掉了：{dropped}")
@@ -1139,7 +1154,7 @@ def gallery(out_dir, pdf, bank, bills, chunks, serial, art_dir=None, art_cache=N
     )
 
     if set_id:
-        sets_list = [s for s in sets_list if s.get("id") != set_id]
+        sets_list = [s for s in load_sets(out_dir) if s.get("id") != set_id]   # 画的工夫里别的套系可能写进来了
         sets_list.append(set_entry)
         sets_file = os.path.join(out_dir, "sets.json")
         sets_tmp = f"{sets_file}.{os.getpid()}.tmp"

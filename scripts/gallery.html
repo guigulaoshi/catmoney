@@ -116,7 +116,7 @@ async function doPrint(key, relPdf){
     if (!r.ok || !j.ok) throw new Error(j.error || t('failed'));
     jobState[key] = { ok: true, job: j.job || '' };
   } catch (e) {
-    jobState[key] = { err: e.message || t('failed') };
+    jobState[key] = { err: (!(e instanceof TypeError) && e.message) || t('failed') };   // 连不上时不露浏览器的英文原文
   }
   render();
 }

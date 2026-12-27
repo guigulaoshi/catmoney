@@ -109,3 +109,17 @@ print(max(seen) / p.BILL_W)
   assert.equal(r.status, 0, r.stderr);
   assert.ok(Number(r.stdout) < 0.56, `横幅约占票面宽的 0.54，字占了 ${r.stdout}`);
 }));
+
+test('输出给了文件夹、底图文件夹不存在或图坏了、偏移量离谱：一句话说清，不留半截文件', { skip }, () => inDir(dir => {
+  writeFileSync(path.join(dir, 'file.txt'), 'x');
+  mkdirSync(path.join(dir, 'art'));
+  writeFileSync(path.join(dir, 'art', 'front_1.png'), 'junk');
+  const preview = run(['bad.pdf', '--gallery', 'file.txt'], dir);
+  for (const r of [preview, ...[['.'], ['bad.pdf', '--art-dir', 'nothere'], ['bad.pdf', '--art-dir', 'art'], ['bad.pdf', '--dx', '500'], ['bad.pdf', '--dy', 'nan']].map(a => run(a, dir))]) {
+    assert.notEqual(r.status, 0, r.stdout);
+    assert.doesNotMatch(r.stderr, /Traceback/);
+    assert.equal(existsSync(path.join(dir, 'bad.pdf')), false, r.stderr);
+  }
+  mkdirSync(path.join(dir, 'empty'));
+  assert.match(run(['ok.pdf', '--art-dir', 'empty'], dir).stdout, /用内置图案/);
+}));

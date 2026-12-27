@@ -40,7 +40,7 @@ python3 <技能目录>/scripts/play_money.py <out.pdf> \
 ## 流程
 
 1. 问清（或沿用项目记录里的）银行名和面额组合；用户没说就用默认组合，**少印大钞**。
-2. 生成 PDF + 预览（对话有「预览」页时带 `--gallery preview`，页面自动刷新），**先把预览给用户看，用户点头再打印**。
+2. 生成 PDF + 预览，**先把预览给用户看，用户点头再打印**。在 CatBox 对话里带 `--gallery preview`：对话还没有「预览」页时先加上（`.catbox/chat.json` 保留原有字段，`tabs` 里加 `{ "id": "preview", "name": "预览", "file": "preview/index.html" }`，页名用用户的语言），生成后调 `POST ${CATBOX_API:-http://127.0.0.1:4500}/api/ui/reload`（带 `X-Catbox: 1`，`{ "id": "<对话编号>" }`，编号是 `CATBOX_EDIT_ID`），右栏就能看、能直接打印。
 3. 打印：打印机要能自动双面。Mac / Linux 用 `lpstat -p` 找打印机名，再：
    ```bash
    lp -d <打印机名> -o media=Letter -o sides=two-sided-long-edge \
